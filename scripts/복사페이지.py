@@ -1,8 +1,10 @@
 import sys,re,base64,html,pathlib,os
 TITLE=os.environ.get('PAGE_TITLE','숫자로 보는 아파트')
+PSTART=int(os.environ.get('PNUM_START','1'))  # 글 번호 시작 (p001부터)
+IMGDIR=os.environ.get('SAVE_IMGS')  # 주면 사진을 pNNN_KK.png 이름으로 여기에 저장
 posts=[pathlib.Path(p) for p in sys.argv[2:]]; out=pathlib.Path(sys.argv[1])
 def md2html(md,d,i):
-    L=md.split('\n');o=[];q=[]
+    L=md.split('\n');o=[];q=[];k=[0]
     def inline(s): s=html.escape(s); s=re.sub(r'\*\*(.+?)\*\*',r'<b>\1</b>',s); s=re.sub(r'(https?://[^\s<]+)',r'<a href="\1">\1</a>',s); return s
     def flush():
         if q: o.append('<blockquote style="border-left:4px solid #1f4e5a;background:#f2f5f6;margin:12px 0;padding:10px 14px">'+'<br>'.join(inline(x) for x in q)+'</blockquote>'); q.clear()
@@ -11,8 +13,10 @@ def md2html(md,d,i):
         flush()
         m=re.match(r'!\[\]\((.+)\)',l)
         if m:
-            b=base64.b64encode((d/m.group(1)).read_bytes()).decode()
-            o.append(f'<div class="img"><img src="data:image/png;base64,{b}" style="max-width:100%"><div class="cap">사진: {m.group(1)} <a class="dl" download="{d.name[:10]}-{i+1}-{m.group(1)}" href="data:image/png;base64,{b}">[사진 저장]</a></div></div>')
+            k[0]+=1; nm=f"p{PSTART+i:03d}_{k[0]:02d}.png"; raw=(d/m.group(1)).read_bytes()
+            if IMGDIR: pathlib.Path(IMGDIR).mkdir(parents=True,exist_ok=True); (pathlib.Path(IMGDIR)/nm).write_bytes(raw)
+            b=base64.b64encode(raw).decode()
+            o.append(f'<div class="img"><img src="data:image/png;base64,{b}" style="max-width:100%"><div class="cap">사진 {nm} <a class="dl" download="{nm}" href="data:image/png;base64,{b}">[사진 저장]</a></div></div>')
         elif l.startswith('## '): o.append(f'<h3>{inline(l[3:])}</h3>')
         elif l.strip()=='―': o.append('<hr>')
         elif l.strip()=='' : o.append('<p><br></p>')
@@ -23,7 +27,7 @@ for i,d in enumerate(posts):
     t=(d/'제목.txt').read_text(encoding='utf-8').strip(); tags=(d/'태그.txt').read_text(encoding='utf-8').strip(); st=(d/'설정.txt').read_text(encoding='utf-8')
     body=md2html((d/'본문.md').read_text(encoding='utf-8'),d,i)
     cat=re.search(r'카테고리: (.+)',st).group(1); tm=re.search(r'발행 시간: (.+)',st).group(1)
-    sec.append(f'''<section><h2>{i+1}. {html.escape(t)}</h2><div class="meta">카테고리: {cat} · 원래 발행 시간: {tm} · 폴더: {d.name}</div>
+    sec.append(f'''<section><h2>p{PSTART+i:03d} · {html.escape(t)}</h2><div class="meta">카테고리: {cat} · 원래 발행 시간: {tm} · 폴더: {d.name}</div>
 <div class="row"><button onclick="cp('t{i}',1)">제목 복사</button><span id="t{i}">{html.escape(t)}</span></div>
 <div class="row"><button onclick="cp('g{i}',1)">태그 복사</button><span id="g{i}">{html.escape(' '.join('#'+x for x in tags.split(',')))}</span></div>
 <button class="big" onclick="cp('b{i}')">본문 전체 복사 (사진 포함)</button><div class="body" id="b{i}">{body}</div></section>''')
